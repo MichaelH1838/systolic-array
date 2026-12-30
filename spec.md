@@ -35,14 +35,14 @@
 
 ### uio pins (control signals)
 
-| Pin | Direction | 2x2 | 4x4 |
-|---|---|---|---|
-| load | input | 1 | 1 |
-| start | input | 1 | 1 |
-| result select | input | 2 | 4 |
-| byte select | input | 1 | 1 |
-| done | output | 1 | 1 |
-| **Total** | | **6** | **8** |
+|      Pin        | Direction | 2x2 | 4x4 |
+|-----------------|-----------|-----|-----|
+| load            | input     | 1   | 1   |
+| start           | input     | 1   | 1   |
+| result select   | input     | 2   | 4   |
+| byte select     | input     | 1   | 1   |
+| done            | output    | 1   | 1   |
+| **Total**       |           | 6   | 8   |
 
 ## 5. Getting results out
 
@@ -57,11 +57,11 @@
 - **States:** IDLE, LOAD, COMPUTE, READ.
   - IDLE: wait for data.
   - LOAD: take in the data.
-  - COMPUTE: clear goes high for one cycle at the start, setting sum = 0 in every cell, then the array runs until every cell is done.
+  - COMPUTE: clear goes high for the first cycle, then the array runs until every cell is done.
   - READ: show the results.
 - **Start:** the computation starts when the start flag goes from 0 to 1 for a cycle, telling the system all data is loaded and ready.
 - **Done:** when all the data has been calculated, the done flag goes high.
-- **Clearing:** the clear signal at the start of COMPUTE sets sum = 0 for all cells. This saves an extra state.
+- **Clearing:** on the first cycle of COMPUTE, clear sets each cell's sum to `a_in * b_in` instead of adding to the old sum. This drops the old result and starts the new one in the same cycle, so there is no extra clear cycle or state.
 - **Compute cycles:** the counter decides how long the FSM stays in COMPUTE.
   - Formula: **3N - 2** cycles.
   - For a 2x2 that is 4 cycles: cell 1x1, then cells 1x1, 1x2, 2x1, then cells 1x2, 2x1, 2x2, then cell 2x2.
@@ -83,3 +83,37 @@
   - All negative
   - Identity matrix (A x I = A)
   - Back-to-back runs, to make sure clear works
+
+---
+
+# PE Spec (one cell)
+
+## Ports
+
+| Port      | Direction | Width           | Signed  |
+|-----------|-----------|-----------------|---------|
+| `clk`     | input     | 1               |         |
+| `rst_n`   | input     | 1               |         |
+| `clear`   | input     | 1               |         |
+| `a_in`    | input     | `[DATA_W-1:0]`  | yes     |
+| `b_in`    | input     | `[DATA_W-1:0]`  | yes     |
+| `a_out`   | output    | `[DATA_W-1:0]`  | yes     |
+| `b_out`   | output    | `[DATA_W-1:0]`  | yes     |
+| `acc`     | output    | `[ACC_W-1:0]`   | yes     |
+
+## Parameters
+
+- A parameter for `N` is needed because `ACC_W` is calculated from `N`.
+- `parameter int N = 2;`
+- `parameter int DATA_W = 4;`
+- `localparam int ACC_W = 2 * DATA_W + $clog2(N);`
+- `N` and `DATA_W` are `parameter` so the array module can set them. `ACC_W` is a `localparam` because it is always calculated.
+
+## Behavior each clock
+
+Priority from high to low: **rst_n → clear → normal operation**
+
+- **Reset (`rst_n` low):** sets `a_out`, `b_out` and `acc` back to 0.
+- **Clear:** sets `acc = a_in * b_in`, dropping the old sum and starting the new one. `a_out` and `b_out` still capture `a_in` and `b_in`, so data keeps flowing to the neighbors.
+- **Normal operation:** adds `a_in * b_in` to `acc`, and captures `a_in` and `b_in` into `a_out` and `b_out`.
+- The PE does not know about the array. The shifting happens because of how the PEs are wired together: one PE's `a_out` is the next PE's `a_in`, and one PE's `b_out` is the PE below's `b_in`.
