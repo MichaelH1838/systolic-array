@@ -159,6 +159,7 @@ def run_all_tests(N):
 
 
 # ---- Run everything ----
-run_all_tests(2)
-run_all_tests(3)
-run_all_tests(4)
+if __name__ == "__main__":
+    run_all_tests(2)
+    run_all_tests(3)
+    run_all_tests(4)
