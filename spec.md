@@ -117,3 +117,29 @@ Priority from high to low: **rst_n → clear → normal operation**
 - **Clear:** sets `acc = a_in * b_in`, dropping the old sum and starting the new one. `a_out` and `b_out` still capture `a_in` and `b_in`, so data keeps flowing to the neighbors.
 - **Normal operation:** adds `a_in * b_in` to `acc`, and captures `a_in` and `b_in` into `a_out` and `b_out`.
 - The PE does not know about the array. The shifting happens because of how the PEs are wired together: one PE's `a_out` is the next PE's `a_in`, and one PE's `b_out` is the PE below's `b_in`.
+
+# PE Test Plan
+
+Each test starts its own clock and reset. Outputs are read after the
+falling edge, so the non-blocking updates have landed.
+
+| # | Test | What goes in | What should come out | Bug it catches |
+|---|------|--------------|----------------------|----------------|
+| 1 | Reset | Run a few cycles so the registers aren't 0, then `rst_n` low for one clock | `a_out`, `b_out` and `acc` are all 0 | A register missing from the reset branch |
+
+| 2 | Accumulate | 3 x 4 with clear high, then 2 x 5 with clear low | `acc` = ___, then ___ | Products not being added to the running sum |
+
+| 3 | Clear | Build up a sum, then 2 x 3 with clear high | `acc` = ___, old sum is gone | Old results leaking into the next run |
+
+| 4 | Pass-through | Different values each clock, with clear low and with clear high | `a_out` and `b_out` match `a_in` and `b_in` one clock later | Data freezing during clear, or a and b swapped |
+
+| 5 | Negative and max | Two products each of: -8 x -8, -8 x 7, 7 x 7 | `acc` = ___, ___, ___ | Sign mistakes, or `ACC_W` too small |
+
+| 6 | Hold | Build up a sum, then drive 0 x 0 for a few clocks | `acc` stays the same | Sum changing when no data is coming in |
+
+| 7 | Reset beats clear | `rst_n` low and clear high together, with nonzero inputs | `a_out`, `b_out` and `acc` are all 0 | Wrong priority order |
+
+| 8 | Random | 1000 clocks of random `a_in`, `b_in` and clear, with a fixed seed | Matches a running sum kept in Python, checked every clock | Anything I didn't think of |
+
+Note: `acc` is only sized for N products, so the random test never goes
+more than N clocks without a clear.
